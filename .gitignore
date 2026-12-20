@@ -1,0 +1,4 @@
+node_modules/
+tickets.jsonl
+server.log
+*.pid
