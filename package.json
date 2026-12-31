@@ -5,6 +5,18 @@
   "type": "module",
   "private": true,
   "license": "MIT",
-  "engines": { "node": ">=22" },
-  "scripts": { "start": "node server.mjs", "test": "node --test test/*.test.mjs", "test:scene4": "node --test test/scene4.test.mjs" }
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test/*.test.mjs",
+    "test:scene4": "node --test test/scene4.test.mjs"
+  },
+  "dependencies": {
+    "twilio": "6.4.1"
+  },
+  "devDependencies": {
+    "ws": "8.18.3"
+  }
 }

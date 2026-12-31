@@ -19,7 +19,8 @@ import { upgrade as wsUpgrade } from "./wsmini.mjs";
 import { loadCatalogue, searchCatalogue, kes, quoteLines } from "./digitalden_catalogue.mjs";
 
 // Scene 4 normal-turn clarification is the stable release. Overlap is opt-in only and requires 5/5 consented PSTN calls.
-export function mountTwilioRelay({ server, base, dataDir, askLLM, readBody, sendJson, studioKey, seoAudit, seoFixes, enableScene4Interjection = false }) {
+export function mountTwilioRelay({ server, base, dataDir, askLLM, readBody, sendJson, studioKey, seoAudit, seoFixes, enableScene4Interjection = false, requireTwilioSignatures = false, twilioIngress = null }) {
+  if (requireTwilioSignatures && !twilioIngress) throw new Error("Twilio ingress validation must be configured");
   const DATA = dataDir || "/app/data";
   fs.mkdirSync(DATA, { recursive: true });
   const LOG = path.join(DATA, "twilio_calls.jsonl");
@@ -326,8 +327,12 @@ export function mountTwilioRelay({ server, base, dataDir, askLLM, readBody, send
     conn.onmessage = async (raw) => {
       let m; try { m = JSON.parse(raw); } catch { return; }
       if (m.type === "setup") {
+        if (ctx) { conn.close(); return; }
+        const binding = twilioIngress ? twilioIngress.authorizeSetup(m) : null;
+        if (twilioIngress && !binding) { conn.close(); return; }
         ctx = newContext(m);
-        if (!ctx.tenant && conn._tenantHint) ctx.tenant = conn._tenantHint;
+        if (binding) { ctx.tenant = binding.tenantId;ctx.from = binding.from;ctx.to = binding.to; }
+        else if (!ctx.tenant && conn._tenantHint) ctx.tenant = conn._tenantHint;
         calls.set(ctx.callSid, ctx);
         appendLog({ at: new Date().toISOString(), event: "setup", callSid: ctx.callSid, from: ctx.from });
         // Twilio has already spoken welcomeGreeting (which ends on the first question).
@@ -498,8 +503,10 @@ export function mountTwilioRelay({ server, base, dataDir, askLLM, readBody, send
       return sendJson(res, 200, { ok: true, agent: BUSINESS, voice: "en-US-JennyNeural", relay: "/twil/voice", socket: "/twil/ws" });
     }
     if (u.pathname === "/twil/voice" && req.method === "POST") {
-      const host = hostOf(req);
-      const tenantId = u.searchParams.get("tenant") || process.env.ADALIA_DEFAULT_TENANT || "digitalden";
+      const binding = twilioIngress ? twilioIngress.authorizeVoice(req,await readBody(req)) : null;
+      if (twilioIngress && !binding) return sendJson(res,403,{ok:false,error:"invalid Twilio request"});
+      const host = binding ? binding.host : hostOf(req);
+      const tenantId = binding ? binding.tenantId : u.searchParams.get("tenant") || process.env.ADALIA_DEFAULT_TENANT || "digitalden";
       const xml = voiceTwiML(host, tenantId);
       res.writeHead(200, { "Content-Type": "text/xml; charset=utf-8" });
       res.end(xml);
@@ -508,6 +515,7 @@ export function mountTwilioRelay({ server, base, dataDir, askLLM, readBody, send
     }
     if (u.pathname === "/twil/sms" && req.method === "POST") {
       const body = await readBody(req);
+      if (twilioIngress && !twilioIngress.authorizeSms(req,body)) return sendJson(res,403,{ok:false,error:"invalid Twilio request"});
       const params = new URLSearchParams(body);
       const from = params.get("From") || "", text = (params.get("Body") || "").trim();
       appendLog({ at: new Date().toISOString(), event: "sms_in", from, text });
@@ -538,7 +546,11 @@ export function mountTwilioRelay({ server, base, dataDir, askLLM, readBody, send
   server.on("upgrade", (req, socket) => {
     const u = new URL(req.url, "http://x");
     if (u.pathname !== "/twil/ws") return; // other listeners (e.g. /amelia/ws) handle their own paths
-    const tenantHint = u.searchParams.get("tenant") || "";
+    if (twilioIngress && !twilioIngress.authorizeUpgrade(req)) {
+      socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+      return;
+    }
+    const tenantHint = twilioIngress ? twilioIngress.tenantId : u.searchParams.get("tenant") || "";
     wsUpgrade(req, socket, (conn) => { conn._tenantHint = tenantHint; handleSocket(conn); });
   });
 

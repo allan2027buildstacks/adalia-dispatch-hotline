@@ -1,0 +1,7 @@
+# Signed ingress candidate — not deployed
+
+A separate security candidate uses the official Twilio Node SDK. It rejects unsigned or tampered HTTP voice/SMS requests and WebSocket handshakes, binds the signed inbound call to the configured number/account/tenant and checks the setup against a short-lived single-use call receipt. Production must use the configured canonical HTTPS origin; caller-controlled Host/forwarded headers are never used to sign requests. Unsigned local synthetic mode remains available for the judge harness only.
+
+Enable on the private host **only after secure credential provisioning and an approved telephone acceptance test**: create the ingress with the authorized Twilio account Auth Token, Account SID, exact E.164 receiving line, tenant ID, and canonical HTTPS origin. Pass the instance as `twilioIngress` and set `requireTwilioSignatures:true` when mounting the existing relay. Do not put tokens in Git, chat, shell history, or test logs. The host's environment must inject credentials from an authorized secret store.
+
+The SDK tests use synthetic signing credentials and loopback sockets, with no provider calls. Actual Twilio handshake URL/signature compatibility, restart behavior, full host and cross-agent tenant isolation remain to be tested before any production security claim. The production voice line cannot be safely switched to the fail-closed mode while the real credential is absent. Existing local judge harness remains deliberately loopback-only.

@@ -1,5 +1,7 @@
 # Adalia — AI growth desk
 
+> **Security review branch, not deployed.** The live memory/contact release is `ce52a51` on main. This branch adds optional fail-closed signed Twilio ingress and a tenant-bound call receipt using the official SDK. All 26 automated tests passed on Linode with synthetic credentials; actual Twilio call signing and cross-agent isolation remain pending. See [security setup](security/README.md).
+
 Dreamteam Consulting's voice-first business growth assistant, using Twilio Programmable Voice and Conversation Relay. The competition demonstration focuses on **a caller correcting a CRM request to social media marketing and SEO for Digital Den**, followed by a corrected business record.
 
 - Published demo line: **+1 582 225 3560**
@@ -33,17 +35,17 @@ npm start
 
 The local harness listens on **127.0.0.1:3400** only. It seeds a synthetic tenant in `.demo-data/`, with no production credentials, customer data, or telephone audio. Do **not** expose this loopback harness through a tunnel. It is for reproducible local inspection; the public line is hosted separately.
 
-`npm test` runs the deployed-source regression, access checks, five synthetic Scene 4 repetitions, full film journey, fallback, contact validation and security edge cases (20 automated tests). These are **not five telephone calls**. Production operation requires a secure HTTPS/WSS ingress, Twilio signature validation on webhook and WebSocket handshake (using the official SDK), authenticated tenant routing, access-controlled logs and a controlled recording-consent procedure. The local harness exposes neither raw tickets nor transcript/session routes. The relay itself now returns only aggregate session counts to unauthenticated users and refuses outbound-SMS queue requests without an operator key. Full production Twilio signature verification and cross-tenant isolation remain acceptance gates.
+`npm test` runs the deployed-source regression, access checks, five synthetic Scene 4 repetitions, full film journey, fallback, contact validation and security edge cases (26 automated tests, including six signed-ingress tests). These are **not five telephone calls**. Production operation requires a secure HTTPS/WSS ingress, Twilio signature validation on webhook and WebSocket handshake (using the official SDK), authenticated tenant routing, access-controlled logs and a controlled recording-consent procedure. The local harness exposes neither raw tickets nor transcript/session routes. The relay itself now returns only aggregate session counts to unauthenticated users and refuses outbound-SMS queue requests without an operator key. Full production Twilio signature verification and cross-tenant isolation remain acceptance gates.
 
 ## Source provenance
 
-| File | SHA-256 of source deployed or used in the relay |
+| File | SHA-256 of security candidate source (not the live relay) |
 | --- | --- |
-| `twilio_relay.mjs` | `02d0d51ad0421b8657cda30bde550cee73a63247a393ebc80707150dfddbddb2` |
+| `twilio_relay.mjs` | `a4b0a9f9e6ef89652c8385bf827fe0147b7cf3bf40838b1471fe713ac9c7a75b` |
 | `wsmini.mjs` | `91cdfe5b26f5787c37aba91b564c0550384e75f443477cbef78cbbd45014e3a3` |
 | `digitalden_catalogue.mjs` | `38e572031024feb7f2d1cc94eb843e712312318b96b55b4a3820256181e14ddf` |
 
-This release adds tested within-call strategic context retention, spoken-number parsing, explicit caller-ID consent, the normal-turn buyer clarification and privacy safeguards. Synthetic replay uses fictional contact details, not a live call recording or customer record. `server.mjs` is a separate, local-only judge harness. `experimental/scene4-relay.mjs` re-exports the same source for explicit opt-in overlap tests; the host does not enable that flag. Source checksums identify the release; the live host contains additional private operational infrastructure.
+This release adds tested within-call strategic context retention, spoken-number parsing, explicit caller-ID consent, the normal-turn buyer clarification and privacy safeguards. Synthetic replay uses fictional contact details, not a live call recording or customer record. `server.mjs` is a separate, local-only judge harness. `experimental/scene4-relay.mjs` re-exports the same source for explicit opt-in overlap tests; the host does not enable that flag. Source checksums identify this review branch, not the deployed release; the live host contains additional private operational infrastructure.
 
 ## Architecture
 
