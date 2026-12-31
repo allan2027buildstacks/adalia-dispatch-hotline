@@ -27,6 +27,24 @@ node test_ws.js      # simulates Conversation Relay over ws://127.0.0.1:3401/ws
 
 `test_ws.js` drives the full demo flow with five synthetic utterances and prints Adalia's replies; a line lands in `tickets.jsonl`.
 
+## Live deployment
+
+| | |
+| --- | --- |
+| Phone number | +15822253560 |
+| Voice webhook | `https://adalia.dreamteamconsultea.site/twil/voice` |
+| SMS webhook | `https://adalia.dreamteamconsultea.site/twil/sms` |
+| Service host | `https://adalia.dreamteamconsultea.site` (Adalia app, Conversation Relay endpoints under `/twil`) |
+
+The live service is the Adalia app's Conversation Relay module
+(`twilio_relay.mjs` in the Adalia deployment): `POST /twil/voice` returns the
+`<ConversationRelay>` TwiML, `WS /twil/ws` speaks the Conversation Relay protocol,
+and a caller can optionally be tagged to a tenant with `?tenant=<id>` so the
+captured lead lands in that tenant's CRM.
+
+This repo (`server.js`) is the standalone dispatch variant used for local tests and
+the demo recording: `POST /voice` → `WS /ws`, shipment lookup on `SHIP-0001..0003`.
+
 ## Files
 
 | File | Purpose |
@@ -34,6 +52,8 @@ node test_ws.js      # simulates Conversation Relay over ws://127.0.0.1:3401/ws
 | `server.js` | Express app: `POST /voice` TwiML, `WS /ws` Conversation Relay protocol, `GET /health`, `GET /tickets` |
 | `shipments.json` | Synthetic shipments `SHIP-0001` .. `SHIP-0003` (no real customer data) |
 | `test_ws.js` | Local Conversation Relay simulator and assertion of the reply flow |
+| `test_tenant_ws.js` | Tenant-tagged call simulation |
+| `test_wss.js` | Same flow over `wss://` |
 | `tickets.jsonl` | Written at runtime: one callback ticket per confirmed call |
 
 ## Data
