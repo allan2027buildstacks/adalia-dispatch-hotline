@@ -56,6 +56,21 @@ export function mountTwilioRelay({ server, base, dataDir, askLLM, readBody, send
     if (retail===commercial) return "";
     return retail ? "retail" : "commercial";
   };
+  // Interpret phone words only for the contact field, not the business transcript.
+  const PHONE_WORDS = { zero: "0", oh: "0", one: "1", two: "2", three: "3", four: "4", five: "5", six: "6", seven: "7", eight: "8", nine: "9", plus: "+" };
+  function normalizePhone(value) {
+    const normalized = String(value || "").replace(/\b(zero|oh|one|two|three|four|five|six|seven|eight|nine|plus)\b/gi, word=>PHONE_WORDS[word.toLowerCase()]).trim().replace(/^\+\s+/,"+");
+    if (!/^\+?[\d() .-]+$/.test(normalized)) return "";
+    const digits = normalized.replace(/\D/g,"");
+    return digits.length >= 7 && digits.length <= 15 ? (normalized.startsWith("+") ? "+" : "") + digits : "";
+  }
+  function callbackFromPrompt(text, waiting) {
+    const spoken = String(text || "").replace(/\b(zero|oh|one|two|three|four|five|six|seven|eight|nine|plus)\b/gi, word=>PHONE_WORDS[word.toLowerCase()]);
+    const match = spoken.match(/(?:\b(?:phone|contact|callback)\s+number|\bnumber|\breach me (?:at|on))\s*(?:is\s*)?[:,]?\s*(\+?\s*\d[\d() .-]{6,25}\d)/i);
+    if (match) return normalizePhone(match[1]);
+    return waiting ? normalizePhone(spoken) : "";
+  }
+  const confirmCallerId = text=>/^(?:yes[, .]+)?(?:use (?:this|my current|the calling) number|use (?:the )?number (?:i am|i'm) calling from|call me (?:back )?on this number)[.! ]*$/i.test(String(text||"").trim());
   const STATES = {
     greet: (ctx) => ({
       say: "Thank you for calling " + BUSINESS.company + ". This is Adalia, the digital growth desk. " +
@@ -219,14 +234,20 @@ export function mountTwilioRelay({ server, base, dataDir, askLLM, readBody, send
     capture: (ctx) => {
       ctx.lead = ctx.lead || {};
       // Preserve a clearly supplied callback phone rather than silently using caller ID.
-      const match = ctx.utter.match(/(?:\b(?:phone|contact|callback)\s+number|\bnumber|\breach me (?:at|on))\s*(?:is\s*)?[:,]?\s*(\+?\d[\d() .-]{6,23}\d)/i);
-      if (match) {
-        const digits = match[1].replace(/\D/g, "");
-        if (digits.length >= 7 && digits.length <= 15) ctx.lead.callbackPhone = (match[1].startsWith("+") ? "+" : "") + digits;
+      const phone = callbackFromPrompt(ctx.utter, ctx.askedPhone);
+      if (phone) ctx.lead.callbackPhone = phone;
+      // A caller must affirmatively authorize the caller-ID number. Details,
+      // incomplete phone numbers or unrelated replies never commit the lead.
+      if (!ctx.lead.callbackPhone && ctx.askedPhone && confirmCallerId(ctx.utter)) {
+        ctx.lead.callbackPhone = normalizePhone(ctx.from);
       }
       if (!ctx.lead.name) return { say: "May I have your full name, please?", next: "capture" };
-      if (!ctx.lead.callbackPhone && !ctx.from) return { say: "May I have a contact number we can reach you on?", next: "capture" };
-      ctx.lead.note = [ctx.intentStatement && ("Request: " + ctx.intentStatement), ctx.scopeStatement && ("Scope: " + ctx.scopeStatement), ctx.buyerPriority && !String(ctx.scopeStatement || "").includes("Buyer priority:") && ("Buyer priority: " + ctx.buyerPriority)].filter(Boolean).join(" | ");
+      if (!ctx.lead.callbackPhone) {
+        ctx.askedPhone = true;
+        return { say: "May I have a contact number we can reach you on?", next: "capture" };
+      }
+      ctx.lead.note = [ctx.intentStatement && ("Request: " + ctx.intentStatement), ctx.scopeStatement && ("Scope: " + ctx.scopeStatement), ctx.buyerPriority && !String(ctx.scopeStatement || "").includes("Buyer priority:") && ("Buyer priority: " + ctx.buyerPriority),
+        ctx.requirements && ctx.requirements.length && ("Caller said: " + ctx.requirements.join(" / "))].filter(Boolean).join(" | ");
       ctx.lead.service = ctx.tag || "general";
       return { say: "Thank you, " + ctx.lead.name.split(" ")[0] + ". I have logged your request for the growth desk. Your request is ready for specialist follow-up. Goodbye.", next: "bye", tag: "captured" };
     },
@@ -379,7 +400,10 @@ export function mountTwilioRelay({ server, base, dataDir, askLLM, readBody, send
 
       // Keep the caller's name if they said it in the capture turn.
       const nm = ctx.utter.match(/\b(?:my name is|i am|i'm|this is)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)/i);
-      if (nm) { ctx.lead.name = nm[1]; ctx.name = nm[1]; }
+      if (nm && (ctx.state === "capture" || /\bmy name is\b/i.test(ctx.utter)) &&
+          !/^(?:looking|planning|interested|calling|asking|trying|working|running|doing|going|thinking|not|just)\b/i.test(nm[1])) {
+        ctx.lead.name = nm[1]; ctx.name = nm[1];
+      }
 
       // An interrupt means the caller is correcting us. Re-read their next words from the
       // top: if they carry a new intent, restart there; otherwise stay in the current state
@@ -391,7 +415,9 @@ export function mountTwilioRelay({ server, base, dataDir, askLLM, readBody, send
         const explicitChange = /\b(actually|instead|forget|change (?:that|it|my request)|switch to)\b/i.test(ctx.utter);
         const scopeContinuation = (ctx.state === "scope_buyer" && Boolean(buyerType(ctx.utter))) ||
           (ctx.state === "scope_smm" && marketsNamed(ctx.utter) && !explicitChange);
-        if (looksIntent && !scopeContinuation) { ctx.state = "intent"; ctx.tag = ""; }
+        const addsDetail = ctx.tag === "smm" && !explicitChange && /social|smm|seo|market/i.test(ctx.utter) &&
+          !/crm|pipeline|audit|specialist|swarm|appliance|refrigerat|fridge|freezer|oven|quote/i.test(ctx.utter);
+        if (looksIntent && !scopeContinuation && !addsDetail) { ctx.state = "intent"; ctx.tag = ""; }
       }
       // A caller can change intent at any point, not only after an interrupt: "deploy
       // specialist agents", "run an audit", "actually a refrigerator" must re-route. We only
@@ -411,6 +437,24 @@ export function mountTwilioRelay({ server, base, dataDir, askLLM, readBody, send
       const stateFn = STATES[ctx.state] || STATES.intent;
       const st = await stateFn(ctx);
       if (ctx.turnEpoch !== turnEpoch) return; // suppress an obsolete answer after a newer turn or interruption
+      if (st.tag && st.tag !== "captured") {
+        if (ctx.reqTag && ctx.reqTag !== st.tag) {
+          ctx.requirements = [];
+          ctx.buyerPriority = "";
+        }
+        ctx.reqTag = st.tag;
+      }
+      const isContact = /\bmy name is\b/i.test(ctx.utter) ||
+        (Boolean(nm) && (ctx.state === "capture" || st.tag === "captured")) ||
+        Boolean(callbackFromPrompt(ctx.utter, ctx.askedPhone)) ||
+        confirmCallerId(ctx.utter);
+      // Keep business quantities ("number of companies", "90% AI") but never
+      // mix explicit callback-number or self-identification turns into notes.
+      if (st.tag !== "captured" && ctx.utter.split(/\s+/).length >= 2 && !isContact) {
+        const detail = ctx.utter.slice(0, 300);
+        const recent = ctx.requirements || [];
+        if (!recent.some(r=>r.toLowerCase()===detail.toLowerCase())) ctx.requirements = [...recent,detail].slice(-20);
+      }
       if (st.tag) ctx.tag = st.tag;
       ctx.state = st.next || ctx.state;
       // A captured call writes one lead into the tenant's CRM (once per call).

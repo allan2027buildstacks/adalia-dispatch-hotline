@@ -21,7 +21,7 @@ for(let i=1;i<=5;i++)test("Scene 4 synthetic repeat "+i+" of 5 (not a real call)
   await sleep(85);assert.equal(f.replies.length,2,"original turn cannot produce another reply");
   f.prompt("Commercial buyers first");await f.waitReply(3);
   assert.match(f.replies[2].token,/commercial customers/);
-  f.prompt("My name is Test Person");await f.waitReply(4);
+  f.prompt("My name is Test Person, number 0700 111 222");await f.waitReply(4);
   const [tenant,other]=f.tenants();
   assert.equal(tenant.crm.leads.length,1);
   assert.match(tenant.crm.leads[0].note,/East Africa/);

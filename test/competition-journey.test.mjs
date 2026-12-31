@@ -65,7 +65,7 @@ test("a buyer answer cannot become the contact name, and no lead is written unti
   f.prompt("Commercial buyers first");await f.waitReply(4);
   assert.match(f.replies[3].token,/full name/);
   assert.equal(f.tenants()[0].crm.leads?.length||0,0);
-  f.prompt("My name is Test Person");await f.waitReply(5);
+  f.prompt("My name is Test Person, number 0700 111 222");await f.waitReply(5);
   assert.equal(f.tenants()[0].crm.leads.length,1);
 });
 test("preselected buyer priority is captured without extra question",async t=>{
@@ -73,7 +73,7 @@ test("preselected buyer priority is captured without extra question",async t=>{
   f.prompt("I want social media marketing and SEO");await f.waitReply(1);
   f.prompt(scope+" Commercial buyers first.");await f.waitReply(2);
   assert.doesNotMatch(f.replies[1].token,/retail customers or commercial buyers/);
-  f.prompt("My name is Test Person");await f.waitReply(3);
+  f.prompt("My name is Test Person, number 0700 111 222");await f.waitReply(3);
   assert.equal(f.tenants()[0].crm.leads[0].buyer_priority,"commercial");
 });
 test("missing tenant cannot falsely confirm a CRM write",async t=>{
@@ -81,7 +81,7 @@ test("missing tenant cannot falsely confirm a CRM write",async t=>{
   f.prompt("I want social media marketing and SEO");await f.waitReply(1);
   f.prompt("Instagram and LinkedIn for leads");await f.waitReply(2);
   fs.writeFileSync(path.join(f.dataDir,"tenants.json"),JSON.stringify({tenants:[]}));
-  f.prompt("My name is Test Person");await f.waitReply(3);
+  f.prompt("My name is Test Person, number 0700 111 222");await f.waitReply(3);
   assert.match(f.replies[2].token,/could not save/);
   assert.ok(!f.logs().some(x=>x.event==="tenant_lead"));
   assert.ok(f.logs().some(x=>x.event==="tenant_lead_write_failed"));

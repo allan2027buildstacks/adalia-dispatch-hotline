@@ -14,8 +14,8 @@ This repository replaces the original synthetic shipment-dispatch example. The r
 | Capability | Evidence / boundary |
 | --- | --- |
 | Twilio Conversation Relay | Published webhook returned the new speech-interruptible, partial-prompt configuration; source checksum listed below. |
-| CRM to social/SEO correction | Synthetic WebSocket acceptance exercises the exact relay source. Actual PSTN audio and real call receipt still require a consented test. |
-| CRM record and buyer clarification | The default normal-turn flow asks for buyer priority, records it as a separate CRM field, preserves the supplied contact number, and writes one corrected lead after the name/contact turn. Synthetic acceptance passed; real phone evidence pending. |
+| CRM to social/SEO correction | Synthetic WebSocket acceptance exercises the exact relay source. A user-reported real call has matching application event receipts, but the original audio is unavailable and signed Twilio ingress has not been established. A new consented recording is required before claiming audible interruption in the submission. |
+| CRM record and buyer clarification | The default normal-turn flow asks for buyer priority, records it as a separate CRM field, retains same-service strategic details across turns, parses supplied spoken or numeric phone digits, and writes one corrected lead only after explicit contact capture or caller-ID permission. Synthetic acceptance passed; real phone evidence pending. |
 | Digital Den catalogue / quotation | Live integration paths exist; independent end-to-end acceptance is pending. |
 | SEO audit | Adapter is available when the host provides the audit engine; locally not supplied. |
 | Swarm / SMS / commerce monetisation | Worker assignments and SMS queue records are not evidence of worker execution or message delivery. Monthly service packs and free tier are roadmap, not a demonstrated checkout. |
@@ -33,17 +33,17 @@ npm start
 
 The local harness listens on **127.0.0.1:3400** only. It seeds a synthetic tenant in `.demo-data/`, with no production credentials, customer data, or telephone audio. Do **not** expose this loopback harness through a tunnel. It is for reproducible local inspection; the public line is hosted separately.
 
-`npm test` runs the deployed-source regression, access checks, five synthetic Scene 4 repetitions, full film journey, fallback, contact validation and security edge cases (16 automated tests). These are **not five telephone calls**. Production operation requires a secure HTTPS/WSS ingress, Twilio signature validation on webhook and WebSocket handshake (using the official SDK), authenticated tenant routing, access-controlled logs and a controlled recording-consent procedure. The local harness exposes neither raw tickets nor transcript/session routes. The relay itself now returns only aggregate session counts to unauthenticated users and refuses outbound-SMS queue requests without an operator key. Full production Twilio signature verification and cross-tenant isolation remain acceptance gates.
+`npm test` runs the deployed-source regression, access checks, five synthetic Scene 4 repetitions, full film journey, fallback, contact validation and security edge cases (20 automated tests). These are **not five telephone calls**. Production operation requires a secure HTTPS/WSS ingress, Twilio signature validation on webhook and WebSocket handshake (using the official SDK), authenticated tenant routing, access-controlled logs and a controlled recording-consent procedure. The local harness exposes neither raw tickets nor transcript/session routes. The relay itself now returns only aggregate session counts to unauthenticated users and refuses outbound-SMS queue requests without an operator key. Full production Twilio signature verification and cross-tenant isolation remain acceptance gates.
 
 ## Source provenance
 
 | File | SHA-256 of source deployed or used in the relay |
 | --- | --- |
-| `twilio_relay.mjs` | `63f8daf007d4b4284f9398e26c457d408a585004bd21001f70a9966c5a5a93b8` |
+| `twilio_relay.mjs` | `02d0d51ad0421b8657cda30bde550cee73a63247a393ebc80707150dfddbddb2` |
 | `wsmini.mjs` | `91cdfe5b26f5787c37aba91b564c0550384e75f443477cbef78cbbd45014e3a3` |
 | `digitalden_catalogue.mjs` | `38e572031024feb7f2d1cc94eb843e712312318b96b55b4a3820256181e14ddf` |
 
-The relay release incorporates the earlier Linode source with the tested normal-turn buyer clarification and privacy safeguards. `server.mjs` is a separate, local-only judge harness. `experimental/scene4-relay.mjs` re-exports the same source for explicit opt-in overlap tests; the host does not enable that flag. Source checksums identify the release; the live host contains additional private operational infrastructure.
+This release adds tested within-call strategic context retention, spoken-number parsing, explicit caller-ID consent, the normal-turn buyer clarification and privacy safeguards. Synthetic replay uses fictional contact details, not a live call recording or customer record. `server.mjs` is a separate, local-only judge harness. `experimental/scene4-relay.mjs` re-exports the same source for explicit opt-in overlap tests; the host does not enable that flag. Source checksums identify the release; the live host contains additional private operational infrastructure.
 
 ## Architecture
 
@@ -54,7 +54,7 @@ Caller -> Twilio Programmable Voice
        -> corrected CRM lead + interruption receipt
 ```
 
-The relay uses deterministic routing for the showcased journey. The current demo does not establish autonomous worker execution, bidirectional overlap, successful SMS delivery, provider model failover or paid subscriptions.
+The relay uses deterministic routing for the showcased journey. The current demo does not establish strategic plan generation, cross-call memory, autonomous worker execution, bidirectional overlap, successful SMS delivery, provider model failover or paid subscriptions.
 
 ## Judge access and video
 

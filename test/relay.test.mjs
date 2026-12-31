@@ -26,7 +26,7 @@ test("deployed relay: fourteen isolated acceptance checks (synthetic, not PSTN)"
   f.prompt("Actually I want social media and SEO");await f.waitReply(2);
   assert.match(f.replies[1].token,/Social media and SEO/);
   f.prompt("Instagram and LinkedIn for more leads");await f.waitReply(3);
-  f.prompt("My name is Test Person");await f.waitReply(4);
+  f.prompt("My name is Test Person, number 0700 111 222");await f.waitReply(4);
   const interrupt=f.logs().find(x=>x.event==="interrupt");
   assert.equal(interrupt.utteranceUntilInterrupt,"We set up a ready customer pipeline");
   assert.equal(interrupt.durationUntilInterruptMs,850);
