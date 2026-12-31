@@ -1,29 +1,25 @@
 # Adalia competition video — 2:45 target
 
-Record the live system first; the dialogue below is the intended journey, not a fabricated transcript. Use Adalia's actual response audio. Consent to recording must be obtained before recording starts; say a call is recorded only if recording is actually enabled. Do not expose private phone numbers, call identifiers, customer records or secrets in the public video.
+The live relay default now supports a normal-turn buyer clarification. The agent-over-caller overlap feature remains off. The lines below are target dialogue from the relay and proposed narration, not an actual recorded conversation; use Adalia's genuine audio for the call. Obtain written consent to recording before capturing audio; do not claim recording is already active. Redact private telephone numbers, call identifiers, customer records and secrets.
 
-| Time | Scene | Shot and required evidence |
+## Script and evidence
+
+| Time | Scene | Script target and required evidence |
 | --- | --- | --- |
-| 0:00–0:16 | Hook | One AI-disclosed greeting; caller interrupts after disclosure. Raw call audio. |
-| 0:16–0:30 | Meet Adalia | Avatar and narration: built on Twilio Conversation Relay; listens, adapts, records the lead. |
-| 0:30–0:55 | Caller correction | Caller initially asks about a pipeline, then interrupts: “Actually, forget the pipeline. I want social media marketing and SEO for Digital Den.” Show matched interruption event and corrected intent. |
-| 0:55–1:12 | Clarification | Caller mentions home, commercial and industrial appliances across Kenya and East Africa. Ask “Before we go on: retail customers or commercial buyers first?” Caller: “Commercial buyers first.” Use normal turn-taking if overlap fails or remains unverified. |
-| 1:12–1:45 | Business result | Redacted real CRM before/after: one lead, corrected social-media and SEO request, no unwanted pipeline booking. |
-| 1:45–2:08 | How it works | Actual architecture: Twilio STT/TTS, relay state, event logging and CRM write. |
-| 2:08–2:24 | Roadmap | Clearly labelled commerce pilot, monthly service packs and free tier. |
-| 2:24–2:45 | Close | Avatar, published line and repository. Test the phone on upload day. |
+| 0:00–0:18 | Hook | Adalia: “Hello, I am Adalia, an AI assistant for [tenant name]. How can I help you today?” Caller interrupts after the AI disclosure: “Hi Adalia, I need help growing my business.” Actual reply: “I can help with social media and SEO, customer pipeline systems, or a new project. Which one is closest to what you need?” Confirm actual tenant name on the recording. |
+| 0:18–0:30 | Meet Adalia | Fola narration: “Meet Adalia, Dreamteam Consulting's AI growth assistant, built on Twilio Conversation Relay. She listens, adapts when you change your mind, and turns your call into a CRM lead.” Avatar. |
+| 0:30–0:58 | Caller correction | Caller: “I need a customer pipeline system.” Adalia offers consultation. Caller interrupts: “Actually, forget the pipeline. I want social media marketing and SEO for Digital Den.” Adalia switches to social/SEO. Show matching interruption receipt and corrected intent. |
+| 0:58–1:30 | Clarification | Caller lets Adalia finish: “I want to promote our home, commercial and industrial appliances across Kenya and East Africa.” Adalia: “Before we go on: retail customers or commercial buyers first?” Caller: “Commercial buyers first.” Adalia: “Understood. We will start with commercial customers. May I have your full name and a contact number?” Caller supplies clearly designated synthetic test name and number; Adalia confirms the saved request is ready for specialist follow-up. No unverified callback SLA is promised. |
+| 1:30–1:48 | Business result | Fola: “Adalia does more than talk. She turns a conversation into a business record. When the caller changes direction, she records the corrected request.” Redacted CRM before/after: one SMM lead, buyer_priority commercial, no pipeline booking, matching call receipt. |
+| 1:48–2:08 | How it works | Fola describes Twilio STT/TTS, relay state, event log and CRM write. Show confirmed components only. |
+| 2:08–2:24 | Roadmap | Fola describes commerce pilot, service packs and free tier. Clearly label Roadmap; no checkout or worker-delivery claim. |
+| 2:24–2:45 | Close | Avatar studio narration: “I am Adalia, your business growth assistant, one conversation at a time.” Fola: “Call her. Interrupt her. Test her.” This closing is not represented as a call transcript. Display public number and repository; test the number on upload day. |
 
-## Scene 4 — five real-call acceptance gate
+## Scene 4 five-real-call gate for overlapping speech
 
-The experimental candidate is separate from the current production relay. It observes interim prompts, sends at most one non-interruptible clarification when market names appear without the buyer category, consumes the original turn, and handles merged buyer answers to avoid losing them. Its fallback asks only after the caller finishes. These protocol behaviors are exercised by automated synthetic WebSocket tests.
+Normal-turn fallback is the default, even during an interim prompt. Only explicit opt-in activates the experimental overlapping-speech request. It sends one non-interruptible clarification on eligible interim market phrases, consumes the original turn and preserves a merged clear buyer answer. Automated tests exercise message handling, not audible speech.
 
-Five consented telephone calls **must** prove all of the following, with unedited audio retained locally and redacted event linkage:
-
-- Caller is still speaking when the agent's question becomes audible.
-- The same question occurs once; old or duplicate speech does not replay.
-- Caller answers; the answer is accurately captured.
-- The lead contains the corrected request and buyer priority.
-- No telephony protocol errors or unintended side effects.
+All five consented telephone calls must prove: audible Adalia speech while the caller is still speaking; exactly one question; accurate answer capture; corrected lead and buyer priority; no protocol errors or unintended side effects. Keep original recordings privately and link to redacted events.
 
 | Real call | Audio evidence | Event/CRM match | Result |
 | --- | --- | --- | --- |
@@ -33,16 +29,19 @@ Five consented telephone calls **must** prove all of the following, with unedite
 | 4 | Pending | Pending | Not tested |
 | 5 | Pending | Pending | Not tested |
 
-If any call fails, use the normal-turn clarification and do not claim overlapping agent speech. A fabricated audio sequence or a WebSocket simulator is not real-call evidence.
+If any call fails, or real overlap remains untested, use normal turn-taking and do not claim that Adalia interrupts callers. Caller-to-agent interruption is a separate acceptance gate requiring real audio and matched events.
 
 ## Submission readiness
 
-- [x] Open-source relay and reproducible synthetic judge harness.
-- [x] Local harness does not expose tickets, session details, transcripts, CRM files or outbound SMS.
-- [ ] Independently validate production ingress security and tenant isolation.
-- [ ] Complete consented PSTN tests and matching evidence.
-- [ ] Clear media rights, redact sensitive personal data and publish genuine video under three minutes.
-- [ ] Verify accessible judge testing through the official judging period.
-- [ ] Complete Devpost submission by official deadline.
+- [x] Open-source relay and reproducible synthetic test harness.
+- [x] Full script software path, including buyer priority and separate contact capture.
+- [x] Default overlap disabled; normal-turn fallback.
+- [x] Local harness exposes no tickets, transcripts, session details, CRM files or outbound SMS.
+- [ ] Validate real Twilio-signed webhook/WebSocket requests, authorization and production tenant isolation.
+- [ ] Complete consented PSTN tests with matching evidence.
+- [ ] Clear media rights and redact private personal data.
+- [ ] Publish actual working footage below 3 minutes on public YouTube.
+- [ ] Keep judge testing free of project restrictions and service-funded through 17 Feb 2027 04:00 EAT.
+- [ ] Submit by internal target 23 Jan; official deadline 26 Jan 2027 04:00 EAT.
 
-Internal target: 23 January 2027. Official rules control deadlines and eligibility: https://twilio.devpost.com/rules.
+Official rules: https://twilio.devpost.com/rules. 

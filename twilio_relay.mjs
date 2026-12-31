@@ -18,7 +18,8 @@ import crypto from "node:crypto";
 import { upgrade as wsUpgrade } from "./wsmini.mjs";
 import { loadCatalogue, searchCatalogue, kes, quoteLines } from "./digitalden_catalogue.mjs";
 
-export function mountTwilioRelay({ server, base, dataDir, askLLM, readBody, sendJson, studioKey, seoAudit, seoFixes }) {
+// Scene 4 normal-turn clarification is the stable release. Overlap is opt-in only and requires 5/5 consented PSTN calls.
+export function mountTwilioRelay({ server, base, dataDir, askLLM, readBody, sendJson, studioKey, seoAudit, seoFixes, enableScene4Interjection = false }) {
   const DATA = dataDir || "/app/data";
   fs.mkdirSync(DATA, { recursive: true });
   const LOG = path.join(DATA, "twilio_calls.jsonl");
@@ -42,6 +43,19 @@ export function mountTwilioRelay({ server, base, dataDir, askLLM, readBody, send
   // The voice script. A deterministic state machine drives the demo, so a
   // judge calling at 3 a.m. gets the same clean path and it is free to run.
   // A free-form question falls through to the LLM (router) with a short guard.
+  const CLARIFY = "Before we go on: retail customers or commercial buyers first?";
+  const marketsNamed = (s) => /\b(kenya|east africa|eac|uganda|tanzania|rwanda|burundi|regional markets?)\b/i.test(s);
+  // Do not mistake "commercial appliances" for the intended buyer category.
+  const buyerType = (s) => {
+    const plain = s.trim().match(/^(retail|commercial)[.!]?$/i);
+    if (plain) return plain[1].toLowerCase();
+    const retail = /\bretail (?:customers?|buyers?|clients?|consumers?)\b|\bretail first\b/i.test(s);
+    const commercial = /\bcommercial (?:customers?|buyers?|clients?|businesses)\b|\bcommercial first\b/i.test(s);
+    const first = s.match(/\b(retail|commercial)(?: (?:customers?|buyers?|clients?|consumers?|businesses))? first\b/i);
+    if (first) return first[1].toLowerCase();
+    if (retail===commercial) return "";
+    return retail ? "retail" : "commercial";
+  };
   const STATES = {
     greet: (ctx) => ({
       say: "Thank you for calling " + BUSINESS.company + ". This is Adalia, the digital growth desk. " +
@@ -74,7 +88,21 @@ export function mountTwilioRelay({ server, base, dataDir, askLLM, readBody, send
         return { say: "Our growth plans start at twenty nine dollars a month for a single seat, and projects are quoted after a short discovery call. Would you like me to book that call?", next: "book", tag: "pricing" };
       return { say: "I can help with social media and SEO, customer pipeline systems, or a new project. Which one is closest to what you need?", next: "intent" };
     },
-    scope_smm: (ctx) => ({ say: "Got it. I will note that. To finish, may I have your full name and a contact number we can reach you on?", next: "capture" }),
+    scope_smm: (ctx) => {
+      const buyer = buyerType(ctx.utter);
+      if (marketsNamed(ctx.utter) && !buyer) {
+        return { say: CLARIFY, next: "scope_buyer" };
+      }
+      if (buyer) ctx.buyerPriority = buyer;
+      return { say: "Got it. I will note that. To finish, may I have your full name and a contact number we can reach you on?", next: "capture" };
+    },
+    scope_buyer: (ctx) => {
+      const buyer = buyerType(ctx.utter);
+      if (!buyer) return { say: "Which should we start with, retail customers or commercial buyers?", next: "scope_buyer" };
+      ctx.buyerPriority = buyer;
+      ctx.scopeStatement = [ctx.scopeStatement, "Buyer priority: " + buyer].filter(Boolean).join(" | ");
+      return { say: "Understood. We will start with " + buyer + " customers. May I have your full name and a contact number?", next: "capture" };
+    },
     // ---- Digital Den live catalogue ------------------------------------------------
     dd_lookup: async (ctx) => {
       const prods = await loadCatalogue();
@@ -190,9 +218,17 @@ export function mountTwilioRelay({ server, base, dataDir, askLLM, readBody, send
     scope_project: (ctx) => ({ say: "Thank you, I have recorded that. May I have your full name and the best number to reach you on?", next: "capture" }),
     capture: (ctx) => {
       ctx.lead = ctx.lead || {};
-      ctx.lead.note = [ctx.intentStatement && ("Request: " + ctx.intentStatement), ctx.scopeStatement && ("Scope: " + ctx.scopeStatement), "Contact: " + ctx.utter].filter(Boolean).join(" | ");
+      // Preserve a clearly supplied callback phone rather than silently using caller ID.
+      const match = ctx.utter.match(/(?:\b(?:phone|contact|callback)\s+number|\bnumber|\breach me (?:at|on))\s*(?:is\s*)?[:,]?\s*(\+?\d[\d() .-]{6,23}\d)/i);
+      if (match) {
+        const digits = match[1].replace(/\D/g, "");
+        if (digits.length >= 7 && digits.length <= 15) ctx.lead.callbackPhone = (match[1].startsWith("+") ? "+" : "") + digits;
+      }
+      if (!ctx.lead.name) return { say: "May I have your full name, please?", next: "capture" };
+      if (!ctx.lead.callbackPhone && !ctx.from) return { say: "May I have a contact number we can reach you on?", next: "capture" };
+      ctx.lead.note = [ctx.intentStatement && ("Request: " + ctx.intentStatement), ctx.scopeStatement && ("Scope: " + ctx.scopeStatement), ctx.buyerPriority && !String(ctx.scopeStatement || "").includes("Buyer priority:") && ("Buyer priority: " + ctx.buyerPriority)].filter(Boolean).join(" | ");
       ctx.lead.service = ctx.tag || "general";
-      return { say: "Thank you, " + (ctx.name ? ctx.name.split(" ")[0] : "that is noted") + ". I have logged your request for the growth desk. A specialist will call you back within one working day. Goodbye.", next: "bye", tag: "captured" };
+      return { say: "Thank you, " + ctx.lead.name.split(" ")[0] + ". I have logged your request for the growth desk. Your request is ready for specialist follow-up. Goodbye.", next: "bye", tag: "captured" };
     },
     book: (ctx) => ({ say: "Perfect. Please say your full name and the number to reach you on, and I will book your ten minute consultation.", next: "capture" }),
     bye: (ctx) => ({ say: "Thank you for calling " + BUSINESS.company + ". Have a good day.", next: "end", hangup: true }),
@@ -220,18 +256,19 @@ export function mountTwilioRelay({ server, base, dataDir, askLLM, readBody, send
     if (!t) return "";
     const at = new Date().toISOString();
     const name = (ctx.lead && ctx.lead.name) || "";
-    const note = (ctx.lead && ctx.lead.note) || ctx.utter || "";
+    const note = (ctx.lead && ctx.lead.note) || "";
+    const phone = ctx.lead.callbackPhone || ctx.from || "";
     t.crm = t.crm || {};
     t.crm.contacts = t.crm.contacts || [];
     t.crm.leads = t.crm.leads || [];
     t.crm.deals = t.crm.deals || [];
     t.crm.activities = t.crm.activities || [];
-    t.crm.contacts.push({ id: "ct_" + Math.random().toString(36).slice(2, 10), at, name, phone: ctx.from, email: "", source: "voice", note });
-    t.crm.leads.push({ id: "ld_" + Math.random().toString(36).slice(2, 10), at, name, phone: ctx.from, email: "", stage: "new", value_usd: 0, source: "voice", note, service: ctx.lead.service || "general", callSid: ctx.callSid });
+    t.crm.contacts.push({ id: "ct_" + Math.random().toString(36).slice(2, 10), at, name, phone, email: "", source: "voice", note });
+    t.crm.leads.push({ id: "ld_" + Math.random().toString(36).slice(2, 10), at, name, phone, email: "", stage: "new", value_usd: 0, source: "voice", note, service: ctx.lead.service || "general", buyer_priority: ctx.buyerPriority || "", callSid: ctx.callSid });
     t.crm.activities.push({ id: "ac_" + Math.random().toString(36).slice(2, 10), at, kind: "call", text: "Inbound call from " + (ctx.from || "unknown") + ": " + note.slice(0, 300), contact: name, deal: "" });
     t.usage = t.usage || { leads: 0, calls: 0, sms: 0, quotes: 0 };
     t.usage.calls = (t.usage.calls || 0) + 1; t.usage.leads = (t.usage.leads || 0) + 1;
-    try { fs.writeFileSync(file, JSON.stringify(db, null, 2)); } catch (e) {}
+    try { fs.writeFileSync(file, JSON.stringify(db, null, 2)); } catch (e) { return ""; }
     return tid;
   }
 
@@ -294,9 +331,31 @@ export function mountTwilioRelay({ server, base, dataDir, askLLM, readBody, send
       }
       if (m.type !== "prompt") return;
       if (!ctx) return;
-      if (!m.last) { // observe partial input without replying or making side effects
+      if (!m.last) {
         if (m.turnState === "start") appendLog({ at: new Date().toISOString(), event: "caller_speech_start", callSid: ctx.callSid });
+        const partial = String(m.voicePrompt || "").trim();
+        if (enableScene4Interjection && ctx.state === "scope_smm" && !ctx.scene4Asked && marketsNamed(partial) && !buyerType(partial)) {
+          ctx.scene4Asked = true;
+          ctx.scene4PendingFinal = true;
+          ctx.scopeStatement = partial;
+          ctx.lastSay = CLARIFY;
+          appendLog({ at: new Date().toISOString(), event: "scene4_interjection_requested", callSid: ctx.callSid,
+            interimPrompt: partial.slice(0, 1000), question: CLARIFY });
+          // This only requests overlapping TTS; it cannot prove audibility.
+          conn.send(JSON.stringify({type:"text", token:CLARIFY, last:true, interruptible:false}));
+        }
         return;
+      }
+      if (ctx.scene4PendingFinal) {
+        ctx.scene4PendingFinal = false;
+        const completed = String(m.voicePrompt || "").trim();
+        ctx.scopeStatement = completed || ctx.scopeStatement;
+        ctx.state = "scope_buyer";
+        ctx.wasInterrupted = false;
+        appendLog({ at: new Date().toISOString(), event: "scene4_original_turn_consumed", callSid: ctx.callSid });
+        // If ASR combined the response with the previous utterance, preserve a clear
+        // buyer choice instead of losing it. Otherwise await a new finalized answer.
+        if (!buyerType(completed)) return;
       }
       ctx.turns++;
       ctx.utter = String(m.voicePrompt || "").trim();
@@ -307,7 +366,9 @@ export function mountTwilioRelay({ server, base, dataDir, askLLM, readBody, send
         const norm = (s) => s.toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
         const u = norm(ctx.utter), l = norm(ctx.lastSay);
         const short = u.split(" ").filter(Boolean).length <= 2;
-        if (u && !short && (l === u || (u.length > 12 && l.includes(u)))) {
+        // A valid, explicit buyer choice naturally repeats words in the question.
+        const clearBuyerAnswer = ctx.state === "scope_buyer" && Boolean(buyerType(ctx.utter));
+        if (u && !short && !clearBuyerAnswer && (l === u || (u.length > 12 && l.includes(u)))) {
           appendLog({ at: new Date().toISOString(), event: "echo_dropped", callSid: ctx.callSid, text: ctx.utter });
           ctx.turns--;                          // a dropped echo is not a real turn
           return;
@@ -325,7 +386,12 @@ export function mountTwilioRelay({ server, base, dataDir, askLLM, readBody, send
       // so they are treated as answering the question they cut into.
       if (ctx.wasInterrupted) {
         const looksIntent = /social|smm|seo|market|insta|facebook|tiktok|google|crm|customer|pipeline|lead|sales|project|build|app|website|system|software|price|cost|how much|quote|digital ?den|appliance|refrigerat|fridge|freezer|oven|bakery|kitchen|equipment|specialist|worker|swarm|deploy|audit|campaign/i.test(ctx.utter);
-        if (looksIntent) { ctx.state = "intent"; ctx.tag = ""; }
+        // A buyer answer or geographical marketing scope is not a request to
+        // switch into the appliance catalogue just because speech was cut off.
+        const explicitChange = /\b(actually|instead|forget|change (?:that|it|my request)|switch to)\b/i.test(ctx.utter);
+        const scopeContinuation = (ctx.state === "scope_buyer" && Boolean(buyerType(ctx.utter))) ||
+          (ctx.state === "scope_smm" && marketsNamed(ctx.utter) && !explicitChange);
+        if (looksIntent && !scopeContinuation) { ctx.state = "intent"; ctx.tag = ""; }
       }
       // A caller can change intent at any point, not only after an interrupt: "deploy
       // specialist agents", "run an audit", "actually a refrigerator" must re-route. We only
@@ -349,9 +415,16 @@ export function mountTwilioRelay({ server, base, dataDir, askLLM, readBody, send
       ctx.state = st.next || ctx.state;
       // A captured call writes one lead into the tenant's CRM (once per call).
       if (st.tag === "captured" && !ctx._captured) {
-        ctx._captured = true;
         const tid = captureTenantLead(ctx);
-        if (tid) appendLog({ at: new Date().toISOString(), event: "tenant_lead", callSid: ctx.callSid, tenant: tid });
+        if (tid) {
+          ctx._captured = true;
+          appendLog({ at: new Date().toISOString(), event: "tenant_lead", callSid: ctx.callSid, tenant: tid });
+        } else {
+          ctx.state = "capture";
+          ctx.tag = ctx.lead.service || "general";
+          st.say = "I could not save your request just now. Please confirm your name so I can try again.";
+          appendLog({ at: new Date().toISOString(), event: "tenant_lead_write_failed", callSid: ctx.callSid });
+        }
       }
 
       try {
@@ -400,14 +473,17 @@ export function mountTwilioRelay({ server, base, dataDir, askLLM, readBody, send
       return;
     }
     if (u.pathname === "/twil/sms/send" && req.method === "POST") {
-      if (studioKey && req.headers["x-studio-key"] !== studioKey) return sendJson(res, 403, { ok: false, error: "studio key required" });
+      if (!studioKey || req.headers["x-studio-key"] !== studioKey) return sendJson(res, 403, { ok: false, error: "studio key required" });
       const body = await readBody(req);
       let j = {}; try { j = JSON.parse(body); } catch {}
       appendLog({ at: new Date().toISOString(), event: "sms_out", to: j.to || "", body: j.body || "" });
       return sendJson(res, 200, { ok: true, queued: true, note: "SMS outbound recorded; set TWILIO_NUMBER to enable live sends" });
     }
     if (u.pathname === "/twil/sessions" && req.method === "GET") {
-      return sendJson(res, 200, { ok: true, active: Array.from(calls.values()).map((c) => ({ callSid: c.callSid, state: c.state, turns: c.turns })) });
+      // Only authenticated operators may see session identifiers and states.
+      const activeCount = calls.size;
+      if (!studioKey || req.headers["x-studio-key"] !== studioKey) return sendJson(res, 200, { ok: true, activeCount });
+      return sendJson(res, 200, { ok: true, activeCount, active: Array.from(calls.values()).map((c) => ({ callSid: c.callSid, state: c.state, turns: c.turns })) });
     }
     return false;
   }

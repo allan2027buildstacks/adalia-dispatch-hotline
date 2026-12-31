@@ -1,0 +1,101 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import http from "node:http";
+import os from "node:os";
+import { once } from "node:events";
+import {mountTwilioRelay} from "../twilio_relay.mjs";
+import { fixture,sleep } from "./helpers.mjs";
+
+const scope="I want to promote our home, commercial and industrial appliances across Kenya and East Africa.";
+const clarification="Before we go on: retail customers or commercial buyers first?";
+
+test("complete approved film journey: hook, CRM correction, normal-turn buyer priority, contact, one lead",async t=>{
+  const f=await fixture(t,mountTwilioRelay); // default: overlap false
+  assert.match(f.relay.voiceTwiML("localhost","qa-only"),/AI assistant for QA Test Tenant/);
+  f.send({type:"interrupt",utteranceUntilInterrupt:"Hello, I am Adalia, an AI assistant",durationUntilInterruptMs:720});
+  f.prompt("Hi Adalia, I need help growing my business.");await f.waitReply(1);
+  assert.match(f.replies[0].token,/social media and SEO, customer pipeline systems/);
+  f.prompt("I need a customer pipeline system.");await f.waitReply(2);
+  assert.match(f.replies[1].token,/Shall I book/);
+  f.send({type:"interrupt",utteranceUntilInterrupt:"We set up a ready customer pipeline",durationUntilInterruptMs:850});
+  f.prompt("Actually, forget the pipeline. I want social media marketing and SEO for Digital Den.");
+  await f.waitReply(3);assert.match(f.replies[2].token,/Social media and SEO/);
+  f.prompt(scope,false,"interim");await sleep(85);
+  assert.equal(f.replies.length,3,"default must never speak during interim scope");
+  f.prompt(scope);await f.waitReply(4);
+  assert.equal(f.replies[3].token,clarification);
+  f.prompt("Commercial buyers first.");await f.waitReply(5);
+  assert.match(f.replies[4].token,/commercial customers/);
+  assert.equal(f.tenants()[0].crm.leads?.length||0,0,"no lead until contact turn");
+  f.prompt("My name is Test Person, number +1 202 555 0101.");await f.waitReply(6);
+  assert.match(f.replies[5].token,/I have logged your request/);
+  const [tenant,other]=f.tenants();
+  assert.equal(tenant.crm.leads.length,1);
+  const lead=tenant.crm.leads[0];
+  assert.equal(lead.name,"Test Person");
+  assert.equal(lead.phone,"+12025550101");
+  assert.equal(lead.service,"smm");
+  assert.equal(lead.buyer_priority,"commercial");
+  assert.match(lead.note,/social media marketing and SEO for Digital Den/i);
+  assert.match(lead.note,/Kenya and East Africa/i);
+  assert.match(lead.note,/Buyer priority: commercial/i);
+  assert.equal(lead.callSid,"QA-synthetic-interrupt");
+  assert.equal(tenant.crm.deals.length,0,"no pipeline booking");
+  assert.deepEqual(other.crm,{});
+  assert.equal(f.logs().filter(x=>x.event==="tenant_lead").length,1);
+  assert.equal(f.logs().filter(x=>x.event==="scene4_interjection_requested").length,0);
+});
+test("an interrupted market scope stays with SMM, not catalogue",async t=>{
+  const f=await fixture(t,mountTwilioRelay);
+  f.prompt("I want social media marketing and SEO");await f.waitReply(1);
+  f.send({type:"interrupt",utteranceUntilInterrupt:"Social media and SEO",durationUntilInterruptMs:400});
+  f.prompt(scope);await f.waitReply(2);assert.equal(f.replies[1].token,clarification);
+  f.send({type:"interrupt",utteranceUntilInterrupt:"Before we go on",durationUntilInterruptMs:300});
+  f.prompt("Commercial customers first");await f.waitReply(3);
+  assert.match(f.replies[2].token,/commercial customers/);
+  assert.ok(!f.logs().some(x=>x.event==="dd_lookup"));
+});
+test("a buyer answer cannot become the contact name, and no lead is written until a name is supplied",async t=>{
+  const f=await fixture(t,mountTwilioRelay);
+  f.prompt("I want social media marketing and SEO");await f.waitReply(1);
+  f.prompt(scope);await f.waitReply(2);
+  f.prompt("Commercial buyers first");await f.waitReply(3);
+  f.prompt("Commercial buyers first");await f.waitReply(4);
+  assert.match(f.replies[3].token,/full name/);
+  assert.equal(f.tenants()[0].crm.leads?.length||0,0);
+  f.prompt("My name is Test Person");await f.waitReply(5);
+  assert.equal(f.tenants()[0].crm.leads.length,1);
+});
+test("preselected buyer priority is captured without extra question",async t=>{
+  const f=await fixture(t,mountTwilioRelay);
+  f.prompt("I want social media marketing and SEO");await f.waitReply(1);
+  f.prompt(scope+" Commercial buyers first.");await f.waitReply(2);
+  assert.doesNotMatch(f.replies[1].token,/retail customers or commercial buyers/);
+  f.prompt("My name is Test Person");await f.waitReply(3);
+  assert.equal(f.tenants()[0].crm.leads[0].buyer_priority,"commercial");
+});
+test("missing tenant cannot falsely confirm a CRM write",async t=>{
+  const f=await fixture(t,mountTwilioRelay);
+  f.prompt("I want social media marketing and SEO");await f.waitReply(1);
+  f.prompt("Instagram and LinkedIn for leads");await f.waitReply(2);
+  fs.writeFileSync(path.join(f.dataDir,"tenants.json"),JSON.stringify({tenants:[]}));
+  f.prompt("My name is Test Person");await f.waitReply(3);
+  assert.match(f.replies[2].token,/could not save/);
+  assert.ok(!f.logs().some(x=>x.event==="tenant_lead"));
+  assert.ok(f.logs().some(x=>x.event==="tenant_lead_write_failed"));
+});
+test("direct relay redacts session identifiers and fails closed on unkeyed SMS-send",async t=>{
+  const dataDir=fs.mkdtempSync(path.join(os.tmpdir(),"adalia-auth-"));
+  const sendJson=(res,status,obj)=>{res.writeHead(status,{"Content-Type":"application/json"});res.end(JSON.stringify(obj));};
+  const server=http.createServer((req,res)=>{relay.handle(req,res);});
+  const relay=mountTwilioRelay({server,dataDir,sendJson,readBody:async()=>""});
+  server.listen(0,"127.0.0.1");await once(server,"listening");
+  t.after(()=>{server.close();fs.rmSync(dataDir,{recursive:true,force:true});});
+  relay.calls.set("PRIVATE_SYNTHETIC_IDENTIFIER",{callSid:"PRIVATE_SYNTHETIC_IDENTIFIER",state:"capture",turns:4});
+  const base="http://127.0.0.1:"+server.address().port;
+  const response=await fetch(base+"/twil/sessions");
+  assert.deepEqual(await response.json(),{ok:true,activeCount:1});
+  assert.equal((await fetch(base+"/twil/sms/send",{method:"POST",headers:{"x-studio-key":"invalid"}})).status,403);
+});
