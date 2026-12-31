@@ -1,4 +1,14 @@
 node_modules/
-tickets.jsonl
-server.log
-*.pid
+.demo-data/
+data/
+*.jsonl
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.log
+*.mp3
+*.wav
+*.mp4

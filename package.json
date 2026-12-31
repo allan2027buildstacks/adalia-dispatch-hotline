@@ -1,16 +1,10 @@
 {
-  "name": "adalia-dot",
+  "name": "adalia-growth-desk",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "dependencies": {
-    "express": "^5.3.0",
-    "ws": "^8.23.4"
-  }
+  "description": "Twilio Conversation Relay growth desk source and local synthetic acceptance suite",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": { "node": ">=22" },
+  "scripts": { "start": "node server.mjs", "test": "node --test test/*.test.mjs", "test:scene4": "node --test test/scene4.test.mjs" }
 }

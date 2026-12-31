@@ -1,65 +1,65 @@
-# Adalia — Voice Dispatch Hotline for Altovex
+# Adalia — AI growth desk
 
-Twilio Voice AI Hackathon — **Track 1: The Voice AI Agent**.
+Dreamteam Consulting's voice-first business growth assistant, using Twilio Programmable Voice and Conversation Relay. The competition demonstration focuses on **a caller correcting a CRM request to social media marketing and SEO for Digital Den**, followed by a corrected business record.
 
-A caller dials a real Twilio number and talks to **Adalia**, the Altovex dispatch assistant. She looks up a shipment by reference, listens when the caller interrupts to correct the reference, reads the corrected record back, and — after the caller confirms — writes exactly **one** callback ticket.
+- Published demo line: **+1 582 225 3560**
+- Landing page: https://adalia.dreamteamconsultea.site/
+- Digital Den business: https://digitalden.altovexgl.co.ke/
+- Competition: https://twilio.devpost.com/
 
-```
-caller → Twilio number → Twilio Voice (TwiML) → Conversation Relay (WebSocket)
-       → Node.js service (server.js) → shipments.json lookup → tickets.jsonl
-```
+This repository replaces the original synthetic shipment-dispatch example. The repository name is retained so the existing submission link remains valid. The deployed relay source and the local judge harness are distinct from the broader proprietary host application, infrastructure and tenant data.
 
-## How Twilio is used
+## What is running, what is demonstrated
 
-- **Twilio Voice (TwiML)** — `POST /voice` answers the call and returns `<Connect><ConversationRelay>` with our WebSocket URL.
-- **Conversation Relay** — streams the caller's speech to `wss://<host>/ws` as `prompt` messages, fires `interrupt` when the caller barges in, and plays our `text` tokens back as speech. STT and TTS happen inside Conversation Relay.
-
-The webhook URL to set on the phone number: `https://<host>/voice`
-
-## Run locally
-
-```bash
-npm install
-PORT=3401 node server.js
-# in another shell:
-node test_ws.js      # simulates Conversation Relay over ws://127.0.0.1:3401/ws
-```
-
-`test_ws.js` drives the full demo flow with five synthetic utterances and prints Adalia's replies; a line lands in `tickets.jsonl`.
-
-## Live deployment
-
-| | |
+| Capability | Evidence / boundary |
 | --- | --- |
-| Phone number | +15822253560 |
-| Voice webhook | `https://adalia.dreamteamconsultea.site/twil/voice` |
-| SMS webhook | `https://adalia.dreamteamconsultea.site/twil/sms` |
-| Service host | `https://adalia.dreamteamconsultea.site` (Adalia app, Conversation Relay endpoints under `/twil`) |
+| Twilio Conversation Relay | Published webhook returned the new speech-interruptible, partial-prompt configuration; source checksum listed below. |
+| CRM to social/SEO correction | Synthetic WebSocket acceptance exercises the exact relay source. Actual PSTN audio and real call receipt still require a consented test. |
+| CRM record | Local acceptance verifies a single synthetic lead retains corrected request, service, scope and call correlation. |
+| Digital Den catalogue / quotation | Live integration paths exist; independent end-to-end acceptance is pending. |
+| SEO audit | Adapter is available when the host provides the audit engine; locally not supplied. |
+| Swarm / SMS / commerce monetisation | Worker assignments and SMS queue records are not evidence of worker execution or message delivery. Monthly service packs and free tier are roadmap, not a demonstrated checkout. |
+| Adalia speaking over the caller | Experimental candidate only, disabled by default; **not deployed or verified on a telephone call**. Use the normal turn-taking fallback if 5/5 consented real calls do not pass. |
 
-The live service is the Adalia app's Conversation Relay module
-(`twilio_relay.mjs` in the Adalia deployment): `POST /twil/voice` returns the
-`<ConversationRelay>` TwiML, `WS /twil/ws` speaks the Conversation Relay protocol,
-and a caller can optionally be tagged to a tenant with `?tenant=<id>` so the
-captured lead lands in that tenant's CRM.
+## Reproduce the source behavior locally
 
-This repo (`server.js`) is the standalone dispatch variant used for local tests and
-the demo recording: `POST /voice` → `WS /ws`, shipment lookup on `SHIP-0001..0003`.
+Requirements: Node.js 22+ (no npm runtime dependencies).
 
-## Files
+```sh
+npm ci
+npm test
+npm start
+```
 
-| File | Purpose |
+The local harness listens on **127.0.0.1:3400** only. It seeds a synthetic tenant in `.demo-data/`, with no production credentials, customer data, or telephone audio. Do **not** expose this loopback harness through a tunnel. It is for reproducible local inspection; the public line is hosted separately.
+
+`npm test` runs the deployed-source regression, access checks, five synthetic Scene 4 repetitions, fallback and edge cases. These are **not five telephone calls**. Production operation requires a secure HTTPS/WSS ingress, Twilio signature validation on webhook and WebSocket handshake (using the official SDK), authenticated tenant routing, access-controlled logs and a controlled recording-consent procedure. The local harness exposes neither raw tickets nor transcript/session routes.
+
+## Source provenance
+
+| File | SHA-256 of source deployed or used in the relay |
 | --- | --- |
-| `server.js` | Express app: `POST /voice` TwiML, `WS /ws` Conversation Relay protocol, `GET /health`, `GET /tickets` |
-| `shipments.json` | Synthetic shipments `SHIP-0001` .. `SHIP-0003` (no real customer data) |
-| `test_ws.js` | Local Conversation Relay simulator and assertion of the reply flow |
-| `test_tenant_ws.js` | Tenant-tagged call simulation |
-| `test_wss.js` | Same flow over `wss://` |
-| `tickets.jsonl` | Written at runtime: one callback ticket per confirmed call |
+| `twilio_relay.mjs` | `3b9ec8864f5746bc42d53dfd556a8bc8ed5ce12b7b15c1a2910f77f8e6e4ff0c` |
+| `wsmini.mjs` | `91cdfe5b26f5787c37aba91b564c0550384e75f443477cbef78cbbd45014e3a3` |
+| `digitalden_catalogue.mjs` | `38e572031024feb7f2d1cc94eb843e712312318b96b55b4a3820256181e14ddf` |
 
-## Data
+The source was retrieved from the deployed Linode project after the controlled 31 December 2026 release and verified by SHA-256. The files above are unmodified. `server.mjs` is a separate, local-only judge harness; `experimental/scene4-relay.mjs` is an isolated candidate with the overlap feature off by default. Do not mistake either for the entire live host.
 
-**Synthetic only.** No customer records, no real tracking numbers. `shipments.json` contains three invented shipments.
+## Architecture
 
-## Licence
+```text
+Caller -> Twilio Programmable Voice
+       -> Conversation Relay (STT / TTS)
+       -> WebSocket relay (intent and turn state)
+       -> corrected CRM lead + interruption receipt
+```
 
-MIT — see `LICENSE`.
+The relay uses deterministic routing for the showcased journey. The current demo does not establish autonomous worker execution, bidirectional overlap, successful SMS delivery, provider model failover or paid subscriptions.
+
+## Judge access and video
+
+See [Demonstration and evidence protocol](DEMO_GUIDE.md). Published phone access has no Adalia application paywall for the demo; the caller's carrier or international calling charges may apply. Confirm accessibility and service funding through the judging period before submitting. No public video link is claimed until actual evidence is recorded and uploaded.
+
+Reference: [Rules](https://twilio.devpost.com/rules), [Conversation Relay WebSocket messages](https://www.twilio.com/docs/voice/conversationrelay/websocket-messages), [TwiML attributes](https://www.twilio.com/docs/voice/twiml/connect/conversationrelay), [Twilio secure webhook guidance](https://www.twilio.com/docs/usage/webhooks/webhooks-security).
+
+License: MIT.
